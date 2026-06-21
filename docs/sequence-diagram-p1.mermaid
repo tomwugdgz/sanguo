@@ -1,0 +1,70 @@
+%% P1 增量：单挑 + 计策 时序图
+%% 作者：software-architect-2
+
+%% ===== 4.1 单挑流程 =====
+sequenceDiagram
+    participant U as User
+    participant MP as MilitaryPanel
+    participant GS as gameStore
+    participant DE as engine/duel
+    participant BT as Battle.tsx
+    participant DA as DuelArena
+
+    U->>MP: 点击"挑单挑"按钮
+    MP->>GS: startDuel(attackerGeneralId, defenderGeneralId)
+    GS->>DE: initDuel(battleState, attId, defId)
+    DE-->>GS: BattleState{ duelState: {HP100/100, rage 0} }
+    GS-->>MP: 更新后的 state
+    MP->>BT: navigate('/game/battle')
+    BT->>DA: render(duelState)
+    loop 直到 duelState.winner !== null
+        U->>DA: 选动作(attack/defend/ultimate/retreat)
+        DA->>GS: duelAction(action)
+        GS->>DE: duelStep(state, action)
+        DE-->>GS: 新 state (HP/rage 扣减)
+        GS-->>DA: re-render
+    end
+    GS->>DE: resolveDuelResult(state)
+    DE-->>GS: { winner, attackerWinBonus: +15, losserBodyLoss: 30 }
+    alt 攻方胜
+        GS->>GS: battleState.battleWinBonus += 15
+        GS->>GS: 守方武将 body -= 30
+        GS->>GS: duelState.duelBonusApplied = true
+    else 守方胜 / 平
+        GS->>GS: 攻方武将 body -= 30，触发撤退判定
+    end
+    GS-->>DA: duelState 清除，恢复主战场渲染
+    DA-->>U: 显示单挑结算浮层
+
+%% ===== 4.2 计策施放流程 =====
+sequenceDiagram
+    participant U as User
+    participant MP as MilitaryPanel
+    participant GS as gameStore
+    participant TE as engine/tactic
+    participant BT as Battle.tsx
+    participant TD as TacticDialog
+
+    Note over MP: 出征第 5 步：选计策
+    U->>MP: 选计策 tacticId
+    U->>MP: 点击"出征"
+    MP->>GS: startExpedition({commanderId, tacticId, ...})
+    GS->>GS: 创建 BattleState，tacticEffects=[]
+    MP->>BT: navigate('/game/battle')
+    U->>BT: 战斗界面上点击"施计策"
+    BT->>TD: openDialog(battleState)
+    U->>TD: 选将(executorGeneralId) + 确认
+    TD->>GS: useTacticInBattle(tacticId, executorId)
+    GS->>TE: calcTacticSuccessRate(tactic, exec.intel, defMaxIntel)
+    TE-->>GS: successRate (0-1)
+    GS->>TE: applyTactic(state, tacticId, executorId, side)
+    TE->>TE: Math.random() < successRate
+    alt 成功
+        TE->>GS: 修改对应侧 soldiers/body/morale，记录 TacticEffectRecord
+        GS-->>BT: 写入 battleState.tacticEffects
+        BT->>U: BattleLog 输出 "火计成功！敌兵 -20%"
+    else 失败
+        TE->>GS: 仅写入日志，effect=null
+        GS-->>BT: BattleLog "火计失败"
+    end
+    GS-->>TD: dialog 关闭

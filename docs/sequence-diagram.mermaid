@@ -1,0 +1,184 @@
+%% ============================================================
+%%  新游戏流程 (New Game)
+%% ============================================================
+sequenceDiagram
+    actor User
+    participant MainMenu as MainMenu.tsx
+    participant LordSelect as LordSelect.tsx
+    participant GameStore as gameStore
+    participant SaveStore as saveStore
+    participant Engine as engine/*
+
+    User->>MainMenu: 点击「新游戏」
+    MainMenu->>LordSelect: navigate('/lord-select')
+    User->>LordSelect: 选择君主（例：刘备 id=0）
+    LordSelect->>GameStore: initGame(factionId=0)
+    GameStore->>Engine: deepClone(generals/cities/factions)
+    GameStore->>GameStore: 设置 playerFactionId, year=189, month=1
+    GameStore->>GameStore: isInitialized = true
+    LordSelect->>SaveStore: autoSave(gameState)
+    SaveStore->>SaveStore: 写入 LocalStorage['sanguo.autosave']
+    LordSelect->>User: navigate('/game/strategy')
+
+%% ============================================================
+%%  回合推进流程 (Turn Advancement)
+%% ============================================================
+sequenceDiagram
+    actor User
+    participant StrategyMap as StrategyMap.tsx
+    participant TurnButton as TurnButton.tsx
+    participant GameStore as gameStore
+    participant TurnEngine as turn.ts
+    participant AIEngine as ai.ts
+    participant EventEngine as event.ts
+    participant VictoryEngine as victory.ts
+    participant SaveStore as saveStore
+
+    User->>TurnButton: 点击「下一回合」
+    TurnButton->>GameStore: processTurn()
+    GameStore->>TurnEngine: monthlySettlement(state)
+    Note over TurnEngine: 4月收金(commerce×10)<br/>7月收米(agriculture×10)<br/>扣俸禄 Σ(10+level×5)<br/>人口增长<br/>灾荒判定
+    TurnEngine-->>GameStore: updated state
+    GameStore->>AIEngine: processAllAITurns(state)
+    loop 每个非玩家势力
+        AIEngine->>AIEngine: decideActions(faction, state)
+        AIEngine-->>GameStore: 2-3 条 InternalAction
+        GameStore->>TurnEngine: applyInternalAction(...)
+    end
+    GameStore->>EventEngine: checkTriggers(state)
+    EventEngine-->>GameStore: 新触发的事件列表
+    GameStore->>EventEngine: applyEvent(event, state)
+    GameStore->>TurnEngine: advanceTurn(state)
+    Note over TurnEngine: month+=1<br/>month=13 → year+=1, month=1
+    GameStore->>VictoryEngine: checkGameOver(state)
+    alt 胜利或 250 年
+        VictoryEngine-->>GameStore: isGameOver=true
+        GameStore->>User: navigate('/game-over')
+    else 继续
+        GameStore->>SaveStore: autoSave(state)
+        SaveStore-->>GameStore: OK
+    end
+
+%% ============================================================
+%%  内政指令流程 (Internal Affairs)
+%% ============================================================
+sequenceDiagram
+    actor User
+    participant CityPanel as CityPanel.tsx
+    participant ActionCard as ActionCard.tsx
+    participant GameStore as gameStore
+    participant Internal as internal.ts
+    participant RecruitEngine as recruit.ts
+    participant UIStore as uiStore
+
+    User->>CityPanel: 打开内政面板
+    CityPanel->>GameStore: 读取 city.generals 列出武将
+    User->>ActionCard: 点击「统治」卡片并选武将
+    ActionCard->>GameStore: executeInternalAction({type:'rule', cityId, generalId})
+    GameStore->>Internal: calcInternalEffect('rule', general)
+    Note over Internal: ruling += 5 + floor(charm/20)<br/>上限 100
+    Internal-->>GameStore: delta
+    GameStore->>GameStore: applyToCity(cityId, 'ruling', delta)
+    GameStore->>UIStore: showToast('统治度 +8', 'success')
+
+    alt 登用指令
+        User->>ActionCard: 选目标武将
+        ActionCard->>GameStore: executeInternalAction({type:'recruit', targetGeneralId})
+        GameStore->>RecruitEngine: tryRecruit(executor, target, faction)
+        RecruitEngine->>RecruitEngine: 基础率=50+(德差)×0.5
+        RecruitEngine->>RecruitEngine: 忠诚修正=(100-忠)×0.3
+        RecruitEngine->>RecruitEngine: 相性修正=±20
+        RecruitEngine-->>GameStore: { ok, probability }
+        alt 概率命中
+            GameStore->>GameStore: general.status='serve'<br/>cityId, owner 更新
+            GameStore->>UIStore: showToast('登用成功！', 'success')
+        else 未中
+            GameStore->>UIStore: showToast('登用失败', 'warning')
+        end
+    end
+
+%% ============================================================
+%%  出征战斗流程 (Expedition & Battle)
+%% ============================================================
+sequenceDiagram
+    actor User
+    participant MilitaryPanel as MilitaryPanel.tsx
+    participant GameStore as gameStore
+    participant CombatEngine as combat.ts
+    participant Battle as Battle.tsx
+    participant UIStore as uiStore
+
+    User->>MilitaryPanel: 选主帅/副将/兵力/目标
+    MilitaryPanel->>GameStore: executeExpedition(config)
+    GameStore->>GameStore: 校验相邻/兵力/有将/无野战
+    GameStore->>GameStore: 生成 BattleState
+    GameStore->>UIStore: openBattleView()
+    GameStore->>Battle: 渲染战斗界面
+
+    loop 战斗回合(最多 20 轮)
+        User->>Battle: 点「下一回合」或「自动播放」
+        Battle->>GameStore: battleNextRound()
+        GameStore->>CombatEngine: simulateOneRound(state)
+        CombatEngine->>CombatEngine: 双方各出 1-2 名武将
+        CombatEngine->>CombatEngine: calcEffectiveStrength(general)
+        Note over CombatEngine: A × strength / 100 + random(1,9)<br/>A 武力≥97→70, 90-96→65...
+        CombatEngine->>CombatEngine: calcDamage(att, def)
+        Note over CombatEngine: (body/soldiers × A/100) / 2<br/>- armorDef + random(-5,+5)<br/>× morale 0.8-1.2
+        CombatEngine-->>GameStore: 新 BattleState + log
+    end
+
+    alt 攻击方 win
+        GameStore->>GameStore: target.owner = attacker.factionId
+        GameStore->>GameStore: 主帅 exp += 50
+        GameStore->>UIStore: showToast('攻占 X 城！', 'success')
+    else 防守方 win / 撤退
+        GameStore->>GameStore: 攻击方 soldiers 折损 50%
+        GameStore->>UIStore: showToast('战败/撤退', 'warning')
+    end
+    GameStore->>UIStore: closeBattleView()
+
+%% ============================================================
+%%  存档/读档流程 (Save/Load)
+%% ============================================================
+sequenceDiagram
+    actor User
+    participant MainMenu as MainMenu.tsx
+    participant SaveStore as saveStore
+    participant LocalStorage as LocalStorage
+    participant GameStore as gameStore
+
+    Note over GameStore,SaveStore: 存档时机:<br/>1) initGame 后<br/>2) 玩家手动点「保存」<br/>3) 每回合 processTurn 结束
+
+    User->>MainMenu: 点击「继续游戏」
+    MainMenu->>SaveStore: getAllSlots()
+    SaveStore->>LocalStorage: getItem('sanguo.saves')
+    LocalStorage-->>SaveStore: JSON string
+    SaveStore-->>MainMenu: SaveMeta[]
+
+    alt 选手动存档
+        User->>MainMenu: 选 slot 2
+        MainMenu->>SaveStore: load(2)
+        SaveStore->>LocalStorage: getItem('sanguo.save.2')
+        LocalStorage-->>SaveStore: SaveData JSON
+        SaveStore->>SaveStore: validate + migrate(version)
+        SaveStore-->>GameStore: state
+        GameStore->>GameStore: setState(state)
+        MainMenu->>User: navigate('/game/strategy')
+    else 选自动存档
+        User->>MainMenu: 选 autoSave
+        MainMenu->>SaveStore: loadAutoSave()
+        SaveStore->>LocalStorage: getItem('sanguo.autosave')
+        LocalStorage-->>SaveStore: SaveData JSON
+        SaveStore-->>GameStore: state
+        GameStore->>GameStore: setState(state)
+        MainMenu->>User: navigate('/game/strategy')
+    end
+
+    alt 手动保存(P0 可选)
+        User->>StrategyMap: 打开存档菜单选 slot 3
+        StrategyMap->>SaveStore: save(3, gameState)
+        SaveStore->>SaveStore: 构造 SaveData{meta, state}
+        SaveStore->>LocalStorage: setItem('sanguo.save.3', JSON)
+        SaveStore-->>StrategyMap: OK
+        StrategyMap->>User: toast('存档成功')
+    end

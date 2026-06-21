@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: #1B1B1F;
+    color: #E6E6EA;
+    font-family: 'PingFang SC', 'Source Han Sans CN', system-ui, sans-serif;
+    overflow: hidden;
+  }
+  * {
+    box-sizing: border-box;
+  }
+}
+
+@layer components {
+  .sk-card {
+    @apply bg-sk-panel border border-sk-border rounded-md shadow-md;
+  }
+  .sk-card-interactive {
+    @apply sk-card hover:border-sk-gold transition-colors cursor-pointer;
+  }
+  .sk-hud {
+    @apply bg-sk-panel/95 backdrop-blur-sm border-b border-sk-border;
+  }
+  .sk-title {
+    @apply font-kai text-sk-gold;
+  }
+  .sk-btn {
+    @apply px-4 py-2 rounded font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .sk-btn-primary {
+    @apply sk-btn bg-sk-shu text-white hover:bg-red-600;
+  }
+  .sk-btn-secondary {
+    @apply sk-btn bg-sk-card text-sk-text hover:bg-sk-border;
+  }
+  .sk-stat {
+    @apply text-sm flex justify-between py-0.5;
+  }
+  .sk-stat-label { @apply text-sk-muted; }
+  .sk-stat-value { @apply text-sk-text font-mono; }
+}
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #1B1B1F; }
+::-webkit-scrollbar-thumb { background: #3A3A45; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #5A5A65; }

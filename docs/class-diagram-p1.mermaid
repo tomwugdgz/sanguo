@@ -1,0 +1,165 @@
+%% P1 增量：单挑 + 计策 + 音效 类图
+%% 作者：software-architect-2
+%% 与 docs/class-diagram.mermaid 保持增量关系，仅展示新增/扩展字段
+
+classDiagram
+    %% ============ 扩展 BattleState ============
+    class BattleState {
+        +attacker: BattleSide
+        +defender: BattleSide
+        +turn: number
+        +log: BattleLogEntry[]
+        +status: BattleStatus
+        +formationAttacker?: number
+        +formationDefender?: number
+        +isAutoPlay: boolean
+        +duelState?: DuelState
+        +tacticEffects: TacticEffectRecord[]
+        +battleWinBonus: number
+    }
+
+    class BattleLogEntry {
+        +round: number
+        +text: string
+        +type: 'info'|'attack'|'tactic'|'death'|'retreat'|'duel'|'tacticResult'
+    }
+
+    %% ============ 新增 DuelState 子系统 ============
+    class DuelState {
+        +attackerGeneralId: number
+        +defenderGeneralId: number
+        +attackerHp: number
+        +defenderHp: number
+        +attackerRage: number
+        +defenderRage: number
+        +isDefending: {attacker: boolean, defender: boolean}
+        +turn: number
+        +winner: 'attacker'|'defender'|null
+        +duelBonusApplied: boolean
+    }
+
+    class DuelAction {
+        +type: 'attack'|'defend'|'ultimate'|'retreat'
+        +by: 'attacker'|'defender'
+    }
+
+    class DuelActionType {
+        <<enumeration>>
+        attack
+        defend
+        ultimate
+        retreat
+    }
+
+    %% ============ 新增计策记录 ============
+    class TacticEffectRecord {
+        +tacticId: number
+        +side: 'attacker'|'defender'
+        +appliedRound: number
+        +damageOrDelta: number
+    }
+
+    class TacticApplyResult {
+        +success: boolean
+        +tacticId: number
+        +executorId: number
+        +side: 'attacker'|'defender'
+        +effectSummary: string
+    }
+
+    %% ============ 单挑引擎 ============
+    class DuelEngine {
+        +initDuel(state, attId, defId) BattleState$
+        +duelStep(state, action) BattleState$
+        +resolveDuelResult(state) DuelResult$
+    }
+
+    class DuelResult {
+        +winner: 'attacker'|'defender'
+        +attackerWinBonus: number
+        +losserBodyLoss: number
+    }
+
+    %% ============ 计策引擎 ============
+    class TacticEngine {
+        +calcTacticSuccessRate(tactic, execIntel, defIntel) number$
+        +applyTactic(state, tacticId, execId, side) {state, result}$
+    }
+
+    %% ============ 音效 ============
+    class SoundController {
+        <<interface>>
+        +playTurn() void
+        +playBattleRound() void
+        +playInternalSuccess() void
+        +playError() void
+        +setEnabled(b: boolean) void
+    }
+
+    class WebAudioSynth {
+        -ctx: AudioContext
+        -enabled: boolean
+        +playTurn() void
+        +playBattleRound() void
+        +playInternalSuccess() void
+        +playError() void
+        +setEnabled(b: boolean) void
+    }
+
+    class SoundFactory {
+        +getSoundController()$ SoundController
+    }
+
+    %% ============ Store 扩展 ============
+    class GameStoreState {
+        +startExpedition(config) void
+        +battleNextRound() void
+        +battleRetreat() void
+        +endBattle() void
+        +startDuel(attId, defId) void
+        +duelAction(action) void
+        +useTacticInBattle(tacticId, execId) void
+    }
+
+    class UIStoreState {
+        +audioEnabled: boolean
+        +sfxEnabled: boolean
+        +setAudioEnabled(b: boolean) void
+        +setSfxEnabled(b: boolean) void
+    }
+
+    %% ============ UI 组件 ============
+    class DuelArena {
+        -battleState: BattleState
+        +render() JSX
+    }
+
+    class TacticDialog {
+        -battleState: BattleState
+        -open: boolean
+        +onConfirm(executorId) void
+    }
+
+    class SettingsPanel {
+        -open: boolean
+        +onChange(key, value) void
+    }
+
+    %% ============ 关系 ============
+    BattleState "1" --> "0..1" DuelState : contains
+    BattleState "1" --> "*" TacticEffectRecord : tracks
+    BattleLogEntry ..> DuelActionType : uses type
+    DuelState ..> DuelAction : accepts
+    DuelEngine ..> DuelState : manages
+    DuelEngine ..> DuelResult : produces
+    TacticEngine ..> TacticApplyResult : produces
+    GameStoreState ..> DuelEngine : calls
+    GameStoreState ..> TacticEngine : calls
+    GameStoreState ..> SoundController : plays via
+    UIStoreState ..> SoundController : configures
+    WebAudioSynth ..|> SoundController : implements
+    SoundFactory ..> WebAudioSynth : creates
+    DuelArena ..> DuelState : renders
+    DuelArena ..> GameStoreState : dispatches duelAction
+    TacticDialog ..> GameStoreState : dispatches useTacticInBattle
+    SettingsPanel ..> UIStoreState : reads/writes

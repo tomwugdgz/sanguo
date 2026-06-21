@@ -1,0 +1,51 @@
+# Build output
+dist/
+build/
+
+# Dependencies
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Game saves
+.histrategy/
+.histrategy-playtest/
+
+# Environment
+.env
+.env.local
+*.log
+histrategy.db
+
+# Scratch / temp
+scratch/
+
+# Large binary
+*.nes
+*.xlsx
+map.png
+
+# histrategy ecosystem (not part of the game)
+histrategy/
+histrategy-agent/
+histrategy-engine/
+histrategy-knowledge/
+histrategy-sdk/
+rooms/
+scenarios/
+pyproject.toml
+uv.lock

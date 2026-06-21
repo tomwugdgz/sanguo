@@ -1,0 +1,310 @@
+classDiagram
+    class General {
+      +number id
+      +string name
+      +number body
+      +number strength
+      +number intel
+      +number charm
+      +number loyalty
+      +number level
+      +number exp
+      +number~ weapon
+      +number~ armor
+      +number~ book
+      +number~ cityId
+      +GeneralStatus status
+      +TroopType troopType
+      +number soldiers
+      +number hiddenAge
+      +number compatibility
+    }
+
+    class City {
+      +number id
+      +string name
+      +number owner
+      +number x
+      +number y
+      +number defense
+      +number land
+      +number commerce
+      +number agriculture
+      +number ruling
+      +number disaster
+      +number gold
+      +number rice
+      +number population
+      +number treasure
+      +number[] generals
+    }
+
+    class Faction {
+      +number id
+      +string name
+      +number lord
+      +string color
+      +string~ colorSecondary
+      +number capital
+      +boolean isPlayer
+    }
+
+    class Weapon {
+      +number id
+      +string name
+      +number attackBonus
+      +number price
+    }
+
+    class Armor {
+      +number id
+      +string name
+      +number defenseBonus
+      +number price
+    }
+
+    class Book {
+      +number id
+      +string name
+      +number intelBonus
+      +number price
+    }
+
+    class Equipment {
+      <<interface>>
+      +number id
+      +string name
+      +number price
+    }
+
+    class Formation {
+      +number id
+      +string name
+      +number attackBonus
+      +number defenseBonus
+      +TroopType troopType
+      +string description
+    }
+
+    class Tactic {
+      +number id
+      +string name
+      +number baseSuccessRate
+      +number cost
+      +TacticEffect effect
+      +string description
+    }
+
+    class TacticEffect {
+      <<type>>
+    }
+
+    class HistoricalEvent {
+      +string id
+      +string name
+      +number year
+      +number cityId
+      +EventTrigger trigger
+      +EventEffect effect
+      +boolean triggered
+    }
+
+    class EventTrigger {
+      +number year
+      +number month
+      +number~ factionId
+      +number~ cityId
+    }
+
+    class EventEffect {
+      +number[]~ addGenerals
+      +CityModification[]~ modifyCity
+      +GeneralModification[]~ modifyGeneral
+    }
+
+    class InternalAction {
+      +string id
+      +number cityId
+      +ActionType type
+      +number generalId
+      +number~ targetGeneralId
+    }
+
+    class BattleState {
+      +BattleSide attacker
+      +BattleSide defender
+      +number turn
+      +BattleLogEntry[] log
+      +BattleStatus status
+    }
+
+    class BattleSide {
+      +number factionId
+      +number cityId
+      +GeneralInstance[] generals
+      +number morale
+    }
+
+    class GeneralInstance {
+      +number generalId
+      +number body
+      +number soldiers
+    }
+
+    class GameState {
+      +number version
+      +number year
+      +number month
+      +number turn
+      +number playerFactionId
+      +Faction[] factions
+      +City[] allCities
+      +General[] allGenerals
+      +HistoricalEvent[] events
+      +InternalAction[] pendingActions
+      +BattleState~ battleState
+      +GameLogEntry[] log
+      +boolean isGameOver
+      +number~ winnerFactionId
+    }
+
+    class SaveMeta {
+      +number slot
+      +number timestamp
+      +number year
+      +number month
+      +number playerFactionId
+      +string playerLordName
+      +number citiesOwned
+      +number turnsPlayed
+      +number version
+      +boolean~ corrupted
+    }
+
+    class SaveData {
+      +SaveMeta meta
+      +GameState state
+    }
+
+    class GameStore {
+      -GameState gameState
+      -boolean isInitialized
+      +initGame(factionId) void
+      +executeInternalAction(action) Result
+      +executeExpedition(config) Result
+      +processTurn() TurnResult
+      +processAITurn(factionId) void
+      +recruitGeneral(cityId, generalId) RecruitResult
+      +getCity(id) City~
+      +getGeneral(id) General~
+      +getPlayerCities() City[]
+    }
+
+    class UIStore {
+      -number~ selectedCityId
+      -boolean isInternalPanelOpen
+      -boolean isMilitaryPanelOpen
+      -boolean isBattleViewOpen
+      -boolean isGeneralDetailOpen
+      -number~ selectedGeneralId
+      -Toast~ toast
+      -Modal~ modal
+      +selectCity(id) void
+      +openInternalPanel(cityId) void
+      +openMilitaryPanel() void
+      +openBattleView() void
+      +closePanel() void
+      +showToast(msg, severity) void
+    }
+
+    class SaveStore {
+      -SaveMeta~[5] saveSlots
+      -SaveMeta~ autoSaveSlot
+      +save(slot, gameState) boolean
+      +load(slot) GameState~
+      +delete(slot) void
+      +autoSave(gameState) void
+      +loadAutoSave() GameState~
+      +getAllSlots() SaveMeta[]
+    }
+
+    class TurnEngine {
+      +monthlySettlement(state) GameState
+      +advanceTurn(state) GameState
+      +checkDisaster(city) boolean
+      +applyDisaster(city) City
+      +calcSalary(city) number
+    }
+
+    class InternalEngine {
+      +applyRule(city, general) City
+      +applyDisaster(city, general) City
+      +applyDevelopment(city, general, type) City
+      +applySearch(city, general) General~
+      +calcRecruitProbability(executor, target, faction) number
+    }
+
+    class CombatEngine {
+      +calcEffectiveStrength(general) number
+      +calcDamage(attacker, defender) DamageBreakdown
+      +simulateBattle(state) BattleResult
+      +simulateOneRound(state) BattleState
+    }
+
+    class RecruitEngine {
+      +calcRecruitRate(executor, target, faction) number
+      +tryRecruit(executor, target, faction) RecruitResult
+    }
+
+    class AIEngine {
+      +decideActions(faction, state) InternalAction[]
+      +decideExpedition(faction, state) ExpeditionConfig~
+      +processAllAITurns(state) GameState
+    }
+
+    class EventEngine {
+      +checkTriggers(state) HistoricalEvent[]
+      +applyEvent(event, state) GameState
+    }
+
+    class VictoryEngine {
+      +checkVictory(state) number~
+      +checkGameOver(state) boolean
+    }
+
+    GameState "1" *-- "30" City : allCities
+    GameState "1" *-- "30" General : allGenerals
+    GameState "1" *-- "7" Faction : factions
+    GameState "1" *-- "0..*" HistoricalEvent : events
+    GameState "1" *-- "0..*" InternalAction : pendingActions
+    GameState "1" *-- "0..1" BattleState : battleState
+    City "1" o-- "0..10" General : generals
+    Faction "1" o-- "1" General : lord
+    BattleState "1" *-- "2" BattleSide : attacker/defender
+    BattleSide "1" o-- "1..10" GeneralInstance : generals
+
+    Weapon ..|> Equipment
+    Armor ..|> Equipment
+    Book ..|> Equipment
+
+    HistoricalEvent "1" *-- "1" EventTrigger : trigger
+    HistoricalEvent "1" *-- "1" EventEffect : effect
+
+    Tactic "1" *-- "1" TacticEffect : effect
+
+    GameStore --> GameState : manages
+    GameStore --> TurnEngine : delegates
+    GameStore --> CombatEngine : delegates
+    GameStore --> RecruitEngine : delegates
+    GameStore --> AIEngine : delegates
+    GameStore --> EventEngine : delegates
+    GameStore --> VictoryEngine : delegates
+    GameStore --> InternalEngine : delegates
+
+    SaveStore --> SaveData : persists
+    SaveData "1" *-- "1" GameState : state
+    SaveData "1" *-- "1" SaveMeta : meta
+
+    TurnEngine --> InternalEngine : uses
+    AIEngine --> TurnEngine : applies via
+    EventEngine --> InternalEngine : applies via
